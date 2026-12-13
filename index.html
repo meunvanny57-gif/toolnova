@@ -96,13 +96,29 @@ async function jpgToPdf(){
   const page=pdf.addPage([img.width,img.height]);
   page.drawImage(img,{x:0,y:0,width:img.width,height:img.height});
   const blob=new Blob([await pdf.save()],{type:'application/pdf'});
+  const pdfFile=new File([blob],'toolnova-image.pdf',{type:'application/pdf'});
   if(activeObjectUrl)URL.revokeObjectURL(activeObjectUrl);
   activeObjectUrl=URL.createObjectURL(blob);
   let out=$('pdfResult');
   if(!out){out=document.createElement('div');out.id='pdfResult';out.className='result';$('toolBody').appendChild(out);}
-  out.innerHTML='Your PDF is ready. On iPhone, tap the button below to open it, then use Share → Save to Files.';
-  const link=document.createElement('a');link.href=activeObjectUrl;link.target='_blank';link.rel='noopener';link.className='btn';link.style.display='inline-block';link.style.marginTop='12px';link.textContent='Open PDF / Save to Files';out.appendChild(document.createElement('br'));out.appendChild(link);
-  status('Conversion successful. Your PDF is ready to open.');
+  out.innerHTML='<strong>Your PDF is ready.</strong><br>On iPhone, tap “Save PDF to Files” and choose Save to Files in the Share menu. If sharing is unavailable, tap “Open PDF” and use the Share icon in the PDF viewer.';
+  const saveBtn=document.createElement('button');
+  saveBtn.type='button';saveBtn.className='btn';saveBtn.style.display='inline-block';saveBtn.style.margin='12px 8px 8px 0';
+  saveBtn.textContent='Save PDF to Files';
+  saveBtn.addEventListener('click',async()=>{
+    try{
+      if(navigator.share && (!navigator.canShare || navigator.canShare({files:[pdfFile]}))){
+        await navigator.share({files:[pdfFile],title:'ToolNova PDF',text:'Save your converted PDF'});
+      }else{
+        window.location.href=activeObjectUrl;
+      }
+    }catch(err){
+      if(err && err.name!=='AbortError') window.location.href=activeObjectUrl;
+    }
+  });
+  const link=document.createElement('a');link.href=activeObjectUrl;link.target='_blank';link.rel='noopener';link.className='btn secondary';link.style.display='inline-block';link.style.margin='8px 0';link.textContent='Open PDF';
+  out.appendChild(document.createElement('br'));out.appendChild(saveBtn);out.appendChild(link);
+  status('Conversion successful. Use Save PDF to Files on iPhone to store your PDF.');
  }catch(e){console.error(e);status('Conversion failed. Try a JPG or PNG image, and make sure your internet connection is active.');}
 }
 async function mergePdfs(){try{const fs=[...$('files').files];if(fs.length<2)return status('Select at least two PDF files.');const out=await PDFLib.PDFDocument.create();for(const f of fs){const src=await PDFLib.PDFDocument.load(await f.arrayBuffer());const pages=await out.copyPages(src,src.getPageIndices());pages.forEach(p=>out.addPage(p))}downloadBlob(new Blob([await out.save()],{type:'application/pdf'}),'toolnova-merged.pdf');status('PDF files merged and downloaded.')}catch(e){status('Could not merge these PDFs. Some protected or damaged PDFs may not work.')}}
