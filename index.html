@@ -78,7 +78,33 @@ shell(...tools[key]);
 }
 async function compressImage(){try{const f=$('files').files[0];if(!f) return status('Please select an image.');const im=await loadImage(f),c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);const q=Math.max(.1,Math.min(1,Number($('quality').value)||.75));const b=await canvasBlob(c,'image/jpeg',q);downloadBlob(b,'toolnova-compressed.jpg');status(`Done. Original: ${(f.size/1024).toFixed(1)} KB · New: ${(b.size/1024).toFixed(1)} KB`)}catch(e){status('Could not process this image. Try another file.')}}
 async function resizeImage(){try{const f=$('files').files[0];if(!f)return status('Please select an image.');const w=Number($('width').value),h=Number($('height').value);if(w<1||h<1||w>10000||h>10000)return status('Enter width and height between 1 and 10,000 pixels.');const im=await loadImage(f),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);const b=await canvasBlob(c,'image/jpeg',.9);downloadBlob(b,'toolnova-resized.jpg');status('Your resized image has been downloaded as JPG.')}catch(e){status('Could not resize this image.')}}
-async function jpgToPdf(){try{const f=$('files').files[0];if(!f)return status('Please select an image.');const bytes=await f.arrayBuffer(),pdf=await PDFLib.PDFDocument.create();let img;if(f.type==='image/png')img=await pdf.embedPng(bytes);else img=await pdf.embedJpg(bytes);const page=pdf.addPage([img.width,img.height]);page.drawImage(img,{x:0,y:0,width:img.width,height:img.height});downloadBlob(new Blob([await pdf.save()],{type:'application/pdf'}),'toolnova-image.pdf');status('PDF created and downloaded.')}catch(e){status('Could not convert this image. Please use a JPG or PNG file.')}}
+async function jpgToPdf(){
+ try{
+  const f=$('files').files[0];
+  if(!f)return status('Please select an image first.');
+  if(!window.PDFLib)return status('PDF engine did not load. Check your internet connection, refresh the page, and try again.');
+  const bytes=await f.arrayBuffer(),pdf=await PDFLib.PDFDocument.create();
+  let img;
+  if(f.type==='image/png')img=await pdf.embedPng(bytes);
+  else if(f.type==='image/jpeg'||f.type==='image/jpg')img=await pdf.embedJpg(bytes);
+  else {
+   const bitmap=await loadImage(f),canvas=document.createElement('canvas');
+   canvas.width=bitmap.width;canvas.height=bitmap.height;
+   canvas.getContext('2d').drawImage(bitmap,0,0);
+   img=await pdf.embedJpg(await (await canvasBlob(canvas,'image/jpeg',.92)).arrayBuffer());
+  }
+  const page=pdf.addPage([img.width,img.height]);
+  page.drawImage(img,{x:0,y:0,width:img.width,height:img.height});
+  const blob=new Blob([await pdf.save()],{type:'application/pdf'});
+  if(activeObjectUrl)URL.revokeObjectURL(activeObjectUrl);
+  activeObjectUrl=URL.createObjectURL(blob);
+  let out=$('pdfResult');
+  if(!out){out=document.createElement('div');out.id='pdfResult';out.className='result';$('toolBody').appendChild(out);}
+  out.innerHTML='Your PDF is ready. On iPhone, tap the button below to open it, then use Share → Save to Files.';
+  const link=document.createElement('a');link.href=activeObjectUrl;link.target='_blank';link.rel='noopener';link.className='btn';link.style.display='inline-block';link.style.marginTop='12px';link.textContent='Open PDF / Save to Files';out.appendChild(document.createElement('br'));out.appendChild(link);
+  status('Conversion successful. Your PDF is ready to open.');
+ }catch(e){console.error(e);status('Conversion failed. Try a JPG or PNG image, and make sure your internet connection is active.');}
+}
 async function mergePdfs(){try{const fs=[...$('files').files];if(fs.length<2)return status('Select at least two PDF files.');const out=await PDFLib.PDFDocument.create();for(const f of fs){const src=await PDFLib.PDFDocument.load(await f.arrayBuffer());const pages=await out.copyPages(src,src.getPageIndices());pages.forEach(p=>out.addPage(p))}downloadBlob(new Blob([await out.save()],{type:'application/pdf'}),'toolnova-merged.pdf');status('PDF files merged and downloaded.')}catch(e){status('Could not merge these PDFs. Some protected or damaged PDFs may not work.')}}
 async function pdfToJpg(){try{const f=$('files').files[0];if(!f)return status('Please select a PDF.');const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,page=await pdf.getPage(1),vp=page.getViewport({scale:1.7}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;const b=await canvasBlob(c,'image/jpeg',.92);downloadBlob(b,'toolnova-page-1.jpg');$('preview').innerHTML='<p>Preview:</p><img alt="Converted PDF page" src="'+c.toDataURL('image/jpeg',.8)+'">';status('First page converted. For multi-page PDFs, convert each page separately.')}catch(e){status('Could not read this PDF.')}}
 function makeQr(){const v=$('qrtext').value.trim();if(!v)return status('Enter text or a URL first.');$('qrout').innerHTML='';new QRCode($('qrout'),{text:v,width:220,height:220,correctLevel:QRCode.CorrectLevel.M});setTimeout(()=>{const cv=$('qrout').querySelector('canvas');if(cv){const a=document.createElement('a');a.className='btn';a.style.display='inline-block';a.style.marginTop='12px';a.textContent='Download QR';a.href=cv.toDataURL('image/png');a.download='toolnova-qr.png';$('qrout').appendChild(a)}},100);status('QR code generated.')}
